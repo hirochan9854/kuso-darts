@@ -1,5 +1,6 @@
 import {openLink,validHost,connectionError} from './link.js';
 import {orientation,direction,makeAim,makeSwing,tuning} from './motion.js';
+import {roundLimit} from './rules.js';
 
 const $ = id => document.getElementById(id);
 const safety = 'スマホをしっかり握って、手首だけで軽く振ってください。';
@@ -21,14 +22,25 @@ function release() {
   $('pad').classList.remove('held');
 }
 function render() {
-  $('allow').hidden=$('modes').hidden=$('pad').hidden=$('next').hidden=true;
+  $('allow').hidden=$('start').hidden=$('pad').hidden=$('next').hidden=true;
   $('center').hidden=!online||!permitted;
   $('center').disabled=!pose;
   $('leave').hidden=!online;
   $('connection').classList.toggle('online',online);
   if (!online) return;
   $('connection').textContent='接続済み';
-  if (!permitted) {
+  const preparing=state?.phase==='setup';
+  const result=state?.phase==='result',movie=state?.phase==='award';
+  $('leave').textContent=preparing||result?'投げ方を選び直す':'クリック操作に戻す';
+  if (preparing) send('setup',{step:!permitted?'permission':!center?'center':!swing.ready?'practice':'ready'});
+  const round=state?.round+' / '+roundLimit+' ラウンド';
+  if (result||movie) {
+    $('center').hidden=true;
+    $('next').hidden=false;
+    $('next').textContent=movie?'スキップ':'もう一度遊ぶ';
+    promptUser(movie?'アワード':state.score===0?'501 クリア':'時間切れ',
+      movie?'パソコンの画面をご覧ください。':state.score===0?'ぴったり0点で上がりました。':'残り '+state.score+' 点',round);
+  } else if (!permitted) {
     $('allow').hidden=false;
     promptUser('動きを許可する',safety,'準備  1 / 3');
   } else if (!center) {
@@ -37,20 +49,15 @@ function render() {
     $('pad').hidden=false;
     $('padText').textContent='素振りする';
     promptUser('軽く1回、素振り','丸いボタンを押したまま、手首だけで軽く振ってください。この速さを基準にします。','準備  3 / 3');
-  } else if (!state || state.phase==='menu') {
-    $('modes').hidden=!state;
-    promptUser('ゲームを選ぶ',state ? '準備ができました。' : 'パソコンと接続しています。');
+  } else if (!state || preparing) {
+    $('start').hidden=!state;
+    promptUser('ゼロワン 501',state ? '準備ができました。「はじめる」を押すと1投目を狙えます。' : 'パソコンと接続しています。');
   } else {
-    const label=(state.mode==='501'?'残り ':'合計 ')+state.score+' 点　／　ラウンド '+state.round;
+    const label='残り '+state.score+' 点　／　'+round;
     if (state.phase==='pointer'&&!locked) {
       $('pad').hidden=false;
       $('padText').textContent='押して振る';
       promptUser('盤を狙う','丸いボタンを押したまま、手首を軽く振ってください。',label);
-    } else if (state.phase==='award'||state.phase==='result') {
-      const movie=state.phase==='award';
-      $('next').hidden=false;
-      $('next').textContent=movie?'スキップ':'もう一度遊ぶ';
-      promptUser(movie?'アワード':state.mode==='501'?'501 クリア':'ゲーム終了','パソコンの画面をご覧ください。',label);
     } else {
       promptUser(state.phase==='impact'?'着弾':'投げています','パソコンの画面をご覧ください。',label);
     }
@@ -61,7 +68,7 @@ function send(type, fields={}) {
 }
 function handleState(message) {
   if (message.type!=='state'||!Number.isSafeInteger(message.turn)||message.turn<(state?.turn??0)) return;
-  if (!['menu','pointer','flight','impact','award','result'].includes(message.phase)) return;
+  if (!['setup','pointer','flight','impact','award','result'].includes(message.phase)) return;
   if (message.turn!==state?.turn) { release();locked=false; }
   state=message;
   render();
@@ -141,9 +148,12 @@ for (const name of ['pointerup','pointercancel','lostpointercapture']) {
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
 addEventListener('contextmenu',e=>e.preventDefault());
-for (const button of document.querySelectorAll('[data-game]')) button.onclick=()=>send('choose',{mode:button.dataset.game});
+$('start').onclick=()=>send('start');
 $('next').onclick=()=>send(state.phase==='award'?'skip':'replay');
-$('leave').onclick=()=>{ link.send({type:'leave'});link.close('クリック操作に戻しました'); };
+$('leave').onclick=()=>{
+  if (state?.phase==='result'||state?.phase==='setup') {send('chooseInput');return;}
+  link.send({type:'leave'});link.close('クリック操作に戻しました');
+};
 function transmit(time) {
   if (!online) return;
   if (center && state?.phase==='pointer' && !locked && time-lastSent>=1000/tuning.sendHz) {

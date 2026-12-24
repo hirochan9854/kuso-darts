@@ -5,7 +5,10 @@ export const tuning = {
   historyMs:300, aimBeforeMs:120, sendHz:45,
   practiceThreshold:72, minimumThreshold:36, thresholdRatio:.32,
   minReference:90, maxReference:850, peakRelease:.73, maxSwingMs:850,
-  speedTolerance:.16, heightScale:1.7, maxHeight:1.18, twistScale:1.05, maxSide:.85
+  speedTolerance:.16, twistScale:1.05, maxSide:.85,
+  normalSeconds:.39, minSeconds:.20, maxSeconds:.90, gravity:4.5,
+  handX:.65, handY:.8, handDepth:5.6, minTilt:5, maxTilt:15,
+  settleFrom:.68, turns:.55, trailDots:36, trailRadius:.028
 };
 const radians = Math.PI / 180;
 export const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
@@ -36,11 +39,16 @@ export function direction([x,y,z,w], current) {
 
 export function landing({x,y,ratio,twist}) {
   if (![x,y,ratio,twist].every(Number.isFinite)) return null;
-  const error = Math.max(0,Math.min(3,ratio))-1;
-  const excess = Math.sign(error)*Math.max(0,Math.abs(error)-tuning.speedTolerance);
-  const height = clamp(excess*tuning.heightScale,tuning.maxHeight);
+  const aimX = clamp(x,tuning.limit), aimY = clamp(y,tuning.limit);
+  const {normalSeconds,minSeconds,maxSeconds,speedTolerance,gravity} = tuning;
+  const speed = Math.max(normalSeconds/maxSeconds,Math.min(normalSeconds/minSeconds,ratio));
+  const seconds = normalSeconds/speed;
+  // 許容範囲のいちばん近い速度で補える落下量だけを差し引く。
+  const compensated = Math.max(normalSeconds/(1+speedTolerance),Math.min(normalSeconds/(1-speedTolerance),seconds));
+  const drop = gravity*seconds*seconds/2;
+  const height = gravity*compensated*compensated/2 - drop;
   const side = clamp(twist*tuning.twistScale,tuning.maxSide);
-  return {x:clamp(clamp(x,tuning.limit)+side,tuning.limit), y:clamp(clamp(y,tuning.limit)+height,tuning.limit)};
+  return {aimX,aimY,x:clamp(aimX+side,tuning.limit),y:clamp(aimY+height,tuning.limit),seconds,drop};
 }
 
 export function makeAim() {

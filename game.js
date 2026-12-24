@@ -9,11 +9,12 @@ import {createStage} from './stage.js';
 import {makeDart} from './dart.js';
 import {playHit,playAward,prepareBulls,loadBullSample,fadeBulls} from './sound.js';
 import {makeAward,awardSeconds} from './awards.js';
-import {hitAt,newGame,recordHit,nextRound,roundAward} from './rules.js';
+import {hitAt,newGame,recordHit,nextRound,roundAward,roundLimit} from './rules.js';
 import {clamp,landing,tuning} from './motion.js';
 import {drawCode,openLink} from './link.js';
 
 const $=s=>document.getElementById(s);
+$('roundLimit').textContent=roundLimit;
 const samples={};
 for (const [label,name] of [['S-BULL','sbull-zap'],['D-BULL','dbull-zap']]) {
   // 片方の取得が遅れても、準備できた音から使う。未取得の間は playHit が合成する。
@@ -46,7 +47,7 @@ const composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
 const bloom=new UnrealBloomPass(new T.Vector2(1,1),1.1,.38,1.05);
 composer.addPass(bloom);composer.addPass(new OutputPass());
-resize();addEventListener('resize',resize);
+resize();
 scene.add(new T.HemisphereLight(0xfff6df,0x456880,1.35));
 for(const [color,x,y,power] of [[0xffe6c9,-3,5,85],[0x72c9ff,4,2,72]]){
   const light=new T.PointLight(color,power);light.position.set(x,y,6);scene.add(light);
@@ -56,23 +57,29 @@ const stage=createStage(scene,lights);
 const guide=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,-3.48,.021),new T.Vector3(0,3.48,.021)]),
   new T.LineBasicMaterial({color:0xffdc6a,transparent:true,opacity:.55,depthWrite:false}));
 guide.visible=false;scene.add(guide);
+const trail=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
+  new T.MeshBasicMaterial({color:0xffdf71,transparent:true,opacity:.78,toneMapped:false,depthWrite:false}),tuning.trailDots);
+trail.frustumCulled=false;trail.visible=false;scene.add(trail);
 const darts=[];
 let game,phase='menu',phaseStart=0,now=0,aimX=0,aimY=0,flight,impactDuration=0,audioContext;
 let pendingAward, movie, stopSound;
-let remote=null, connected=false, turn=0, latestAim=-1;
-const mouseHint='クリック / Space で、盤の照準を上下 → 左右の順に止めます。';
+let remote=null, connected=false, turn=0, latestAim=-1, phoneReady=false;
+const setupHints={
+  permission:'スマホで「動きを使う」を押して、動きを許可してください。',
+  center:'盤に向けて、スマホで「ここが真ん中」を押してください。',
+  practice:'スマホのボタンを押したまま、軽く1回素振りしてください。',
+  ready:'準備完了。スマホで「はじめる」を押してください。'
+};
 function marks(hit){
   const el=document.createElement('i');el.className='dot '+(hit?.tier||'empty');
   if(hit)el.title=hit.label+' '+hit.points+' 点';return el;
 }
 function scoreboard(){
-  const count=game.mode==='count',current=game.rounds.at(-1),n=game.rounds.length;
-  $('mode').textContent=count?'カウントアップ':'ゼロワン 501';
-  $('round').textContent=(count?n+' / 8':n)+' ROUND';
-  $('scoreLabel').textContent=count?'合計点':'残り点';
+  const current=game.rounds.at(-1),n=game.rounds.length;
+  $('round').textContent=n+' / '+roundLimit+' ROUND';
   $('score').textContent=game.score;
   $('bandScore').textContent=game.bust?0:current.reduce((sum,h)=>sum+h.points,0);
-  const from=count?0:Math.max(0,n-8);
+  const from=Math.max(0,n-8);
   $('roundRows').replaceChildren(...Array.from({length:8},(_,j)=>{
     const i=from+j,row=document.createElement('li'),label=document.createElement('span');
     label.textContent='R'+(i+1);row.classList.toggle('active',i===n-1);
@@ -87,52 +94,62 @@ function scoreboard(){
 }
 function setPhase(next){
   phase=next;phaseStart=now;document.body.dataset.phase=next;
-  const aiming=next==='y'||next==='x';guide.visible=aiming;$('marker').hidden=!aiming&&next!=='pointer';
+  const aiming=next==='y'||next==='x';
+  guide.visible=aiming;
+  trail.visible=next==='flight';
+  $('marker').hidden=!aiming&&next!=='pointer'&&!(next==='flight'&&flight.phone);
   $('hint').textContent=({y:'① 上下の位置を止める　クリック / Space',x:'② 左右の位置を止めて投げる　クリック / Space',pointer:'スマホを向けて、ボタンを押しながら手首を軽く振る',flight:'投擲中',impact:'着弾'})[next]||'';
   if(next==='y'||next==='pointer'){aimX=0;aimY=0;latestAim=-1}
-  $('backToClick').hidden=!connected||next==='menu'||next==='award';
+  $('backToClick').hidden=!connected||!['pointer','flight','impact'].includes(next);
   turn++;
   sendState();
 }
 function unlockAudio(){
   try{audioContext??=new AudioContext();audioContext.resume().catch(()=>{});prepareBulls(audioContext)}catch{}
 }
-function start(mode){
-  if($('menu').hidden||!['count','501'].includes(mode))return;
-  game=newGame(mode);$('menu').hidden=true;$('hud').hidden=false;
+function start(){
+  game=newGame();
+  $('inputMenu').hidden=$('pair').hidden=$('result').hidden=true;
+  $('hud').hidden=false;
   unlockAudio();
   scoreboard();setPhase(connected?'pointer':'y');
 }
-function modeMenu(hint){
-  $('inputMenu').hidden=$('pair').hidden=$('result').hidden=$('hud').hidden=true;
-  $('modeHint').textContent=hint;
-  $('menu').hidden=false;
+function showInputs(notice){
+  $('pair').hidden=$('result').hidden=$('hud').hidden=true;
+  $('connectionNotice').hidden=!notice;
+  $('connectionNotice').textContent=notice||'';
+  $('inputMenu').hidden=false;
   setPhase('menu');
 }
 function sendState(){
   if(!connected)return;
   const state={type:'state',turn,phase};
-  if(phase!=='menu')Object.assign(state,{mode:game.mode,score:game.score,round:game.rounds.length});
+  if(phase!=='setup')Object.assign(state,{score:game.score,round:game.rounds.length});
   remote.send(state);
 }
 function leavePhone(reason){
-  connected=false;remote=null;
+  connected=phoneReady=false;remote=null;
   $('pairQr').hidden=$('backToClick').hidden=true;
   $('pairQr').width=0;
-  if(phase==='menu')modeMenu(reason||mouseHint);
+  if(phase==='setup')showInputs(reason);
   else if(phase==='pointer')setPhase('y');
 }
 function phoneMessage(message){
   if(!connected)return;
   if(message.type==='hello'){sendState();return}
   if(message.turn!==turn)return;
-  if(message.type==='choose'&&phase==='menu')start(message.mode);
+  if(message.type==='setup'&&phase==='setup'&&typeof message.step==='string'&&Object.hasOwn(setupHints,message.step)){
+    phoneReady=message.step==='ready';
+    $('pairStatus').textContent=setupHints[message.step];
+  }
+  if(message.type==='start'&&phase==='setup'&&phoneReady)start();
   if(message.type==='skip'&&phase==='award')finishMovie();
-  if(message.type==='replay'&&phase==='result')replay();
+  if(message.type==='replay'&&phase==='result')start();
+  if(message.type==='chooseInput'&&(phase==='result'||phase==='setup'))chooseInput();
   if(message.type==='throw'&&phase==='pointer'){
     const target=landing(message);
     if(!target)return;
-    aimX=target.x;aimY=target.y;startFlight();
+    aimX=target.aimX;aimY=target.aimY;startFlight(target);
   }
 }
 function phoneAim({turn:requested,seq,x,y}){
@@ -143,6 +160,7 @@ function phoneAim({turn:requested,seq,x,y}){
 }
 function pairPhone(){
   unlockAudio();
+  setPhase('setup');
   $('inputMenu').hidden=true;
   $('pair').hidden=false;
   $('pairStatus').textContent='接続の準備中…';
@@ -156,8 +174,9 @@ function pairPhone(){
     },
     onConnect(){
       connected=true;
-      $('pairQr').width=0;$('pairQr').hidden=true;
-      modeMenu('スマホが接続されました。スマホで中心を合わせ、1回素振りをしてゲームを選びます。');
+      $('pairQr').width=0;$('pairQr').hidden=$('localNotice').hidden=true;
+      $('pairStatus').textContent=setupHints.permission;
+      sendState();
     },
     onAim:phoneAim,onMessage:phoneMessage,onClose:leavePhone
   });
@@ -170,17 +189,67 @@ function clearDarts(){
     for(const m of materials)m.dispose();
   }
 }
-function startFlight(){
-  const jitter=()=> (Math.random()-.5)*.065;
-  const point=new T.Vector3(aimX+jitter(),aimY+jitter(),0);
-  const tilt=T.MathUtils.degToRad(5+Math.random()*10);
-  const azimuth=Math.random()*Math.PI*2;
-  const axial=new T.Vector3(Math.sin(tilt)*Math.cos(azimuth),Math.sin(tilt)*Math.sin(azimuth),Math.cos(tilt));
+function handPosition(){
+  const {top,height}=$('playArea').getBoundingClientRect();
+  const {near,far}=camera;
+  // 視点を回しても、画面右下の手元から離れるように逆投影する。
+  camera.updateMatrixWorld();
+  const z=(far+near-2*near*far/tuning.handDepth)/(far-near);
+  const y=1-2*(top+height*tuning.handY)/innerHeight;
+  return new T.Vector3(2*tuning.handX-1,y,z).unproject(camera);
+}
+const dartAxis=new T.Vector3(0,0,1),tangent=new T.Vector3(),dot=new T.Object3D();
+function flightPosition(out,p){
+  const {start,point,drop}=flight;
+  out.lerpVectors(start,point,p);
+  // 両端を通り、時間に対する二階微分が常に -gravity になる。
+  out.y+=drop*p*(1-p);
+}
+function moveDart(p){
+  const {dart,start,point,drop,correction}=flight;
+  flightPosition(dart.position,p);
+  tangent.set(start.x-point.x,start.y-point.y+drop*(2*p-1),start.z).normalize();
+  // 斜め視点では接線と盤の法線が大きく離れるので、着弾直前から滑らかに軸を起こす。
+  const t=Math.max(0,(p-tuning.settleFrom)/(1-tuning.settleFrom));
+  tangent.addScaledVector(correction,t*t*(3-2*t)).normalize();
+  dart.quaternion.setFromUnitVectors(dartAxis,tangent);
+  dart.rotateZ(2*Math.PI*tuning.turns*p);
+  trail.count=Math.floor(tuning.trailDots*p);
+}
+function preparePath(){
+  const {point,drop}=flight;
+  const start=handPosition();
+  const dx=start.x-point.x,dy=start.y-point.y+drop;
+  const azimuth=Math.atan2(dy,dx);
+  const tilt=Math.max(T.MathUtils.degToRad(tuning.minTilt),
+    Math.min(T.MathUtils.degToRad(tuning.maxTilt),Math.atan2(Math.hypot(dx,dy),start.z)));
+  flight.start=start;
+  flight.correction=new T.Vector3(Math.sin(tilt)*Math.cos(azimuth),Math.sin(tilt)*Math.sin(azimuth),Math.cos(tilt))
+    .sub(new T.Vector3(dx,dy,start.z).normalize());
+  for(let i=0;i<tuning.trailDots;i++){
+    const p=i/tuning.trailDots;
+    flightPosition(dot.position,p);
+    dot.scale.setScalar(tuning.trailRadius*(.38+.62*p));
+    dot.updateMatrix();trail.setMatrixAt(i,dot.matrix);
+  }
+  trail.instanceMatrix.needsUpdate=true;
+}
+addEventListener('resize',()=>{
+  resize();
+  // 画面回転の前後で、手元だけを新しい視点に合わせ、着弾点と時計は保つ。
+  if(phase==='flight')preparePath();
+});
+function startFlight(target){
+  const phone=!!target;
+  const {x,y,seconds,drop}=target??landing({x:aimX,y:aimY,ratio:1,twist:0});
+  const jitter=()=>phone?0:(Math.random()-.5)*.065;
+  const point=new T.Vector3(x+jitter(),y+jitter(),0);
   const dart=makeDart();
-  const orientation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),axial);
-  dart.quaternion.copy(orientation);
-  flight={point,dart,orientation,start:point.clone().addScaledVector(axial,6.5),hit:hitAt(point.x,point.y)};
-  board.add(dart);darts.push(dart);dart.position.copy(flight.start);setPhase('flight');
+  flight={point,dart,seconds,drop,phone,hit:hitAt(point.x,point.y)};
+  preparePath();
+  board.add(dart);darts.push(dart);
+  setPhase('flight');moveDart(0);
+  if(phone)updateAim(0);
 }
 function action(){
   if(phase==='award'){finishMovie();return}
@@ -194,15 +263,16 @@ renderer.domElement.addEventListener('pointerup',e=>{
   down=null;
 });
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&['x','y','flight','impact','award'].includes(phase)){e.preventDefault();action()}});
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>start(b.dataset.mode));
-$('clickMode').onclick=()=>modeMenu(mouseHint);
+function chooseInput(){
+  remote?.send({type:'leave'});
+  remote?.close();
+  if(phase!=='menu')showInputs();
+}
+$('clickMode').onclick=start;
 $('phoneMode').onclick=pairPhone;
-$('cancelPhone').onclick=$('backToClick').onclick=()=>remote?.close();
-$('chooseInput').onclick=()=>{
-  remote?.close();$('menu').hidden=true;$('inputMenu').hidden=false;
-};
-function replay(){modeMenu(connected?'スマホでゲームを選びます。':mouseHint)}
-$('replay').onclick=replay;
+$('cancelPhone').onclick=$('chooseInput').onclick=chooseInput;
+$('backToClick').onclick=()=>remote?.close();
+$('replay').onclick=start;
 addEventListener('pagehide',()=>remote?.close());
 function settle(){
   stage.stop();$('flash').style.opacity=0;camera.zoom=1;camera.updateProjectionMatrix();
@@ -231,8 +301,8 @@ function advance(){
   const ended=game.finished||game.bust||game.rounds.at(-1).length===3;
   if(ended)clearDarts();
   if(game.finished){
-    $('resultTitle').textContent=game.mode==='count'?'カウントアップ終了':'501 クリア';
-    $('resultScore').textContent=game.score+' 点';
+    $('resultTitle').textContent=game.score===0?'501 クリア':'時間切れ';
+    $('resultScore').textContent=(game.score===0?'':'残り ')+game.score+' 点';
     $('resultText').textContent=game.rounds.length+' ラウンド・'+game.rounds.flat().length+' 投';
     $('result').hidden=false;setPhase('result');return;
   }
@@ -260,9 +330,9 @@ function frame(ms){
   controls.update();
   if(phase==='x'||phase==='y'||phase==='pointer')updateAim(elapsed);
   if(phase==='flight'){
-    const p=Math.min(1,elapsed/.39);
-    flight.dart.position.lerpVectors(flight.start,flight.point,p);
-    flight.dart.quaternion.copy(flight.orientation);flight.dart.rotateZ(2*Math.PI*p);
+    const p=Math.min(1,elapsed/flight.seconds);
+    if(flight.phone)updateAim(elapsed);
+    moveDart(p);
     if(p===1){
       const clip=samples[flight.hit.label];
       recordHit(game,flight.hit);scoreboard();playHit(audioContext,flight.hit,audioContext?.currentTime,clip);

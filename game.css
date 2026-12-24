@@ -11,7 +11,8 @@ body[data-phase="award"] :is(header,main){display:none}
 body[data-phase="impact"][data-hit="bull"] :is(header,.score,.log h2,.log b,.throws h2){text-shadow:0 2px 5px #030811,0 0 14px #030811}
 .score{position:absolute;top:3vh;left:50%;transform:translateX(-50%);text-align:center}
 .score small,.log b,footer b{letter-spacing:.13em;color:#76d8e6;font-size:12px}
-.score strong,#resultScore{display:block;font:bold clamp(42px,8vh,92px)/1.05 system-ui;font-variant-numeric:tabular-nums}
+.score strong,#result strong{display:block;font:bold clamp(42px,8vh,92px)/1.05 system-ui;font-variant-numeric:tabular-nums}
+#result strong{font-size:min(8vh,14vw,72px)}
 .log,.throws{position:absolute;top:21%;width:clamp(126px,16vw,230px)}
 .log{left:3vw}.throws{right:3vw}
 h2{margin:.2em 0 .5em;font-size:clamp(15px,1.45vw,22px)}
@@ -34,10 +35,11 @@ button.secondary{font-size:13px;font-weight:500;text-align:center;padding:8px;ba
 #backToClick{position:fixed;z-index:4;top:2vh;right:3vw;width:auto;margin:0}
 #pair{max-height:96vh;overflow:auto}
 #pairQr{display:block;margin:auto;width:min(248px,63vw,40vh);height:auto;image-rendering:pixelated;border-radius:5px}
-#localNotice{color:#ffd690}
-#modeHint{line-height:1.6}
+#localNotice,#connectionNotice{color:#ffd690}
+#pairStatus{line-height:1.6}
 @media(max-width:480px){#backToClick{max-width:25vw;font-size:11px;line-height:1.25}}
 #marker{pointer-events:none;transform:translate(-50%,-50%);width:26px;height:26px;border:3px solid #ffe76a;border-radius:50%;box-shadow:0 0 0 2px #1a2025,inset 0 0 0 1px #1a2025}
+body[data-phase="flight"] #marker{opacity:.52}
 #marker:after,#marker:before{content:'';position:absolute;background:#ffe76a;box-shadow:0 0 0 1px #28303b;left:50%;top:50%;transform:translate(-50%,-50%)}
 #marker:after{width:9px;height:2px}#marker:before{width:2px;height:9px}
 #flash{z-index:1;inset:0;background:radial-gradient(ellipse at center,#d3f7ff,#c7a7e6);opacity:0;pointer-events:none}

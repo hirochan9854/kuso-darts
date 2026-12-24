@@ -1,4 +1,5 @@
 export const numbers = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+export const roundLimit = 15;
 export const radii = {bull: .30, innerBull: .15, triple: 1.5, double: 3, halfBand: .12};
 export const sectorAngle = 2 * Math.PI / numbers.length;
 export function hitAt(x, y) {
@@ -11,22 +12,16 @@ export function hitAt(x, y) {
   if (Math.abs(r-radii.triple) <= radii.halfBand) return {tier:'triple', points:n*3, label:'T'+n};
   return {tier:'single', points:n, label:String(n)};
 }
-export function newGame(mode) {
-  const score = mode === '501' ? 501 : 0;
-  return {mode, score, roundStart:score, rounds:[[]], bust:false, finished:false};
+export function newGame() {
+  return {score:501, roundStart:501, rounds:[[]], bust:false, finished:false};
 }
 export function recordHit(game, hit) {
   const current = game.rounds.at(-1);
   current.push(hit);
-  if (game.mode === '501') {
-    game.score -= hit.points;
-    game.bust = game.score < 0;
-    if (game.bust) game.score = game.roundStart;
-    game.finished = game.score === 0;
-  } else {
-    game.score += hit.points;
-    game.finished = game.rounds.length === 8 && current.length === 3;
-  }
+  game.score -= hit.points;
+  game.bust = game.score < 0;
+  if (game.bust) game.score = game.roundStart;
+  game.finished = game.score === 0 || (game.rounds.length >= roundLimit && (game.bust || current.length === 3));
 }
 export function nextRound(game) {
   game.roundStart = game.score;
