@@ -94,24 +94,23 @@ export function prepareBulls(ac) {
   }
 }
 
-let metrics;
-export async function loadBullSamples(choice) {
-  if (!/^(?:chord|zap|blast|power|brass|bass|buzz|bell|wobble|2|[abc]-(?:long|hall))$/.test(choice)) return {};
+export async function loadBullSample(name) {
+  const url = new URL('./sounds/' + name + '.wav', import.meta.url);
+  const response = await fetch(url, {credentials:'omit', mode:'same-origin'});
+  if (!response.ok) throw Error(name);
   const decoder = new OfflineAudioContext(2, 1, 48000);
-  const get = async name => {
-    const response = await fetch(new URL('./sounds/' + name, import.meta.url), {credentials:'omit', mode:'same-origin'});
-    if (!response.ok) throw Error(name);
-    return response;
-  };
-  metrics ??= get('metrics.json').then(r=>r.json());
-  const report = await metrics;
-  const files = await Promise.all(['S-BULL', 'D-BULL'].map(async label => {
-    const name = (label === 'D-BULL' ? 'dbull-' : 'sbull-') + choice;
-    const wav = await get(name + '.wav');
-    const buffer = await decoder.decodeAudioData(await wav.arrayBuffer());
-    return [label, {buffer, peakAt:report[name].peakAt}];
-  }));
-  return Object.fromEntries(files);
+  const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+  let peak = 0, frame = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) {
+      if (Math.abs(data[i]) > peak) {
+        peak = Math.abs(data[i]);
+        frame = i;
+      }
+    }
+  }
+  return {buffer, peakAt:frame / buffer.sampleRate};
 }
 
 const clipOutputs = new WeakMap();

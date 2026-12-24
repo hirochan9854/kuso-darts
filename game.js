@@ -7,15 +7,18 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {createBoard} from './board.js';
 import {createStage} from './stage.js';
 import {makeDart} from './dart.js';
-import {playHit,playAward,prepareBulls,loadBullSamples,fadeBulls} from './sound.js';
+import {playHit,playAward,prepareBulls,loadBullSample,fadeBulls} from './sound.js';
 import {makeAward,awardSeconds} from './awards.js';
 import {hitAt,newGame,recordHit,nextRound,roundAward} from './rules.js';
 import {clamp,landing,tuning} from './motion.js';
 import {drawCode,openLink} from './link.js';
 
 const $=s=>document.getElementById(s);
-let samples={};
-loadBullSamples(new URLSearchParams(location.search).get('bull')).then(clips=>{samples=clips}).catch(()=>{});
+const samples={};
+for (const [label,name] of [['S-BULL','sbull-zap'],['D-BULL','dbull-zap']]) {
+  // 片方の取得が遅れても、準備できた音から使う。未取得の間は playHit が合成する。
+  loadBullSample(name).then(clip=>{samples[label]=clip}).catch(()=>{});
+}
 const scene=new T.Scene();
 scene.background=new T.Color(0x060a10);
 const camera=new T.PerspectiveCamera(42,1,.1,80);
