@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>ダーツのリモコン</title>
+  <link rel="stylesheet" href="./remote.css">
+</head>
+<body>
+  <main>
+    <header><b>ダーツのリモコン</b><span id="connection">接続中</span></header>
+    <section>
+      <span id="step"></span>
+      <h1 id="title">接続しています</h1>
+      <p id="instruction" role="status">スマホをしっかり握って、手首だけで軽く振ってください。</p>
+    </section>
+    <div id="inputs">
+      <button id="allow" hidden>動きを使う</button>
+      <div id="modes" hidden>
+        <button data-game="count">カウントアップ<small>8ラウンドの合計点</small></button>
+        <button data-game="501">ゼロワン 501<small>ちょうど 0 で上がり</small></button>
+      </div>
+      <button id="pad" hidden>
+        <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+          <circle cx="32" cy="32" r="21"/><circle cx="32" cy="32" r="5" fill="currentColor"/>
+          <path d="M32 1v18M32 45v18M1 32h18M45 32h18"/>
+        </svg>
+        <span id="padText">押して振る</span>
+      </button>
+      <button id="next" hidden></button>
+    </div>
+    <footer>
+      <button id="center" class="outline" hidden>ここが真ん中</button>
+      <button id="leave" class="link" hidden>クリック操作に戻す</button>
+    </footer>
+  </main>
+  <script type="module" src="./remote.js"></script>
+</body>
+</html>

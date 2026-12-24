@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>クソドパるダーツ</title>
+<link rel="stylesheet" href="./game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="playArea" aria-hidden="true"></div>
+<header><h1>クソドパるダーツ</h1><span>投げるたびに、脳汁だけがブルズアイ</span></header>
+<main id="hud" hidden>
+  <section class="score"><small id="scoreLabel"></small><strong id="score">0</strong></section>
+  <aside class="log"><h2 id="mode"></h2><b id="round"></b><ol id="roundRows"></ol></aside>
+  <aside class="throws"><h2>このラウンド</h2><ol id="throws"></ol><output id="status"></output></aside>
+  <footer><b>PLAYER 1</b><span class="subtotal">小計 <strong id="bandScore">0</strong></span><span id="hint"></span></footer>
+</main>
+<div id="marker" hidden aria-hidden="true"></div>
+<div id="flash"></div>
+<section id="inputMenu" class="panel">
+  <h2>投げ方を選ぶ</h2>
+  <button id="clickMode">クリックで投げる<small>クリック / Space で上下と左右を決める</small></button>
+  <button id="phoneMode">スマホで投げる<small>QR コードで接続し、手首を軽く振る</small></button>
+</section>
+<section id="pair" class="panel" hidden>
+  <h2>スマホで投げる</h2>
+  <p id="pairStatus" role="status">接続の準備中…</p>
+  <canvas id="pairQr" hidden aria-label="スマホを接続するQRコード"></canvas>
+  <p id="localNotice" hidden>公開したページで開いてください。localhost の QR コードは別の端末では開けません。</p>
+  <button id="cancelPhone">クリックで投げる</button>
+</section>
+<section id="menu" class="panel" hidden>
+  <h2>ゲームを選ぶ</h2>
+  <p id="modeHint"></p>
+  <button data-mode="count">カウントアップ <small>8 ラウンドの合計点</small></button>
+  <button data-mode="501">ゼロワン 501 <small>残り点をぴったり 0 に</small></button>
+  <button class="secondary" id="chooseInput">投げ方を選び直す</button>
+</section>
+<button class="secondary" id="backToClick" hidden>クリックに戻す</button>
+<section id="result" class="panel" hidden><h2 id="resultTitle"></h2><strong id="resultScore"></strong><p id="resultText"></p><button id="replay">もう一度遊ぶ</button></section>
+<script type="module" src="./game.js"></script>
+</body></html>
