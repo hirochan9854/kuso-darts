@@ -6,7 +6,7 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {createBoard} from './board.js';
 import {createStage} from './stage.js';
-import {makeDart} from './dart.js';
+import * as dartModel from './dart.js';
 import {playHit,playAward,prepareBulls,loadBullSample,fadeBulls} from './sound.js';
 import {makeAward,awardSeconds} from './awards.js';
 import {hitAt,newGame,recordHit,nextRound,roundAward,roundLimit} from './rules.js';
@@ -254,7 +254,7 @@ function startFlight(target){
     aimX+=offset.x;aimY+=offset.y;
     point.x+=offset.x;point.y+=offset.y;
   }
-  const dart=makeDart();
+  const dart=dartModel.makeDart();
   flight={point,dart,seconds,drop,phone,wind:offset?.wind??0};
   preparePath();
   scene.add(dart);
@@ -343,6 +343,8 @@ function land(){
   // 飛行中はワールド座標、着弾後は動く盤の座標。矢先を動かさず親だけを切り替える。
   if(!blocked){
     board.attach(dart);
+    // 公開直後に旧版の矢だけがキャッシュに残っても、投擲と採点は続けられるようにする。
+    dartModel.castDartShadow?.(dart);
     darts.push(dart);
   }
   const hit=blocked?{tier:'out',points:0,label:'おぼん'}:hitAt(dart.position.x,dart.position.y);

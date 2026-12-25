@@ -126,7 +126,7 @@ function heroDart(parent, color, scale) {
   dart.traverse(part => {
     if (!part.isMesh) return;
     part.castShadow = part.receiveShadow = true;
-    if (part.geometry.type === 'BoxGeometry') {
+    if (part.name === 'flight') {
       part.material.color.set(color);
       part.material.emissive.set(color).multiplyScalar(.38);
     } else {

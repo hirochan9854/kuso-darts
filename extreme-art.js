@@ -2,14 +2,15 @@ import * as T from 'three';
 import {createBoard} from './board.js';
 
 export function makeDouble(board) {
-  const {board:ghost}=createBoard();
+  const {board:ghost,lights:{labels}}=createBoard();
   for(const part of ghost.children) {
     const m=part.material;
+    const ink=labels.includes(part);
     m.transparent=true;
     m.depthWrite=false;
-    m.color.lerp(new T.Color(0xad8aff),m.map ? .22 : .14);
+    m.color.lerp(new T.Color(0xad8aff),ink ? .22 : .14);
     // 盤面より数字を手前に描いて、半透明の盤の中で数字が欠けないようにする。
-    part.renderOrder=m.map ? 4 : 3;
+    part.renderOrder=ink ? 4 : 3;
   }
   const rim=new T.Group();
   for(const [radius,width,alpha] of [[3.75,.073,.15],[3.75,.026,1]]){
@@ -23,7 +24,8 @@ export function makeDouble(board) {
   function show(real,gap,opacity,t) {
     ghost.position.set(real.position.x-gap*(.85+.17*Math.cos(t)),real.position.y*.5+.26*gap*Math.sin(t+.8),.05);
     ghost.rotation.z=-real.rotation.z*.72;
-    for(const part of ghost.children)part.material.opacity=part.material.map ? opacity*1.35 : opacity;
+    for(const part of ghost.children)part.material.opacity=opacity;
+    for(const label of labels)label.material.opacity=opacity*1.35;
   }
   return {ghost,rim,show};
 }

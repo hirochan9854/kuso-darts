@@ -94,7 +94,7 @@ python3 -m http.server 8000
 - 3D描画には Three.js 0.160.0 と付属の OrbitControls、UnrealBloomPass などを使用しています。必要なファイルと [MIT ライセンス](./vendor/three-0.160.0/LICENSE) を同梱しています。
 - スマホ操作を選んだ場合だけ、jsDelivr から [PeerJS 1.5.5](https://cdn.jsdelivr.net/npm/peerjs@1.5.5/package.json) と [qrcode-generator 1.4.4](https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/package.json) を使用します。どちらも MIT ライセンスです。QR コードはパソコンのブラウザ内で生成します。
 - 盤、矢、煙、紙吹雪、アワードの小道具や背景はコードで描画しています。ブルの音は自作のWAVを投げ方の選択中に先読みします。読み込み中や失敗時のブル音、その他の着弾音とアワードの効果音はWeb Audioで合成します。外部の映像、音源、3Dモデルは使用していません。
-- ダーツは金属バレル、ローレット風リング、シャフト、4枚のフライト、チップを Three.js の基本図形と MeshStandardMaterial で構成しています。
+- 盤の樹脂のざらつき、区画の仕切り、金属に映る照明はコードで作っています。矢は先端からの寸法をミリ単位で指定し、溝を刻んだ長さ48mm・直径8.9mmのバレルと、薄いシート状の赤い羽4枚を組み合わせています。
 
 ## プライバシー
 
