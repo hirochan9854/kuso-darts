@@ -13,6 +13,12 @@ body[data-phase="impact"][data-hit="bull"] :is(header,.score,.log h2,.log b,.thr
 .score small,.log b,footer b{letter-spacing:.13em;color:#76d8e6;font-size:12px}
 .score strong,#result strong{display:block;font:bold clamp(42px,8vh,92px)/1.05 system-ui;font-variant-numeric:tabular-nums}
 #result strong{font-size:min(8vh,14vw,72px)}
+#result.won{width:min(540px,94vw);text-align:center;background:linear-gradient(155deg,#12263afc,#070e20fa);border-color:#ffc875;box-shadow:0 16px 70px #000b,0 0 36px #ffab462e}
+#result.won h2{color:#ffcf80;font-size:clamp(16px,4vh,23px);letter-spacing:.13em}
+#result.won strong{font-size:min(8vh,10vw,62px);color:#fff7e8;text-shadow:0 0 22px #ffad4544}
+#result.won p{margin:12px 0 24px;font-size:17px}
+#result.won #replay{background:#80ecdc;color:#061927;text-align:center}
+#result.won #replay:is(:hover,:focus-visible){background:#bdfff5}
 .log,.throws{position:absolute;top:21%;width:clamp(126px,16vw,230px)}
 .log{left:3vw}.throws{right:3vw}
 h2{margin:.2em 0 .5em;font-size:clamp(15px,1.45vw,22px)}

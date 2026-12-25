@@ -38,8 +38,8 @@ function render() {
     $('center').hidden=true;
     $('next').hidden=false;
     $('next').textContent=movie?'スキップ':'もう一度遊ぶ';
-    promptUser(movie?'アワード':state.score===0?'501 クリア':'時間切れ',
-      movie?'パソコンの画面をご覧ください。':state.score===0?'ぴったり0点で上がりました。':'残り '+state.score+' 点',round);
+    promptUser(movie?(state.finale?'501 クリア':'アワード'):state.score===0?'501 クリア':'時間切れ',
+      movie?'パソコンの画面をご覧ください。':state.score===0?(state.throws?state.throws+'投で上がり！':'上がりました！'):'残り '+state.score+' 点',round);
   } else if (!permitted) {
     $('allow').hidden=false;
     promptUser('動きを許可する',safety,'準備  1 / 3');
@@ -53,7 +53,7 @@ function render() {
     $('start').hidden=!state;
     promptUser('ゼロワン 501',state ? '準備ができました。「はじめる」を押すと1投目を狙えます。' : 'パソコンと接続しています。');
   } else {
-    const label='残り '+state.score+' 点　／　'+round;
+    const label=state.score===0?round:'残り '+state.score+' 点　／　'+round;
     if (state.phase==='pointer'&&!locked) {
       $('pad').hidden=false;
       $('padText').textContent='押して振る';

@@ -15,6 +15,9 @@ import {drawCode,openLink} from './link.js';
 import {createExtreme} from './extreme.js';
 import {createFlightCamera,handPosition} from './flight-camera.js';
 
+// 配信の切り替え中に新しい映像だけ取得できなくても、結果画面まで進める。
+let finale;
+const finishModule=import('./finish.js').then(module=>{finale=module}).catch(()=>{});
 const $=s=>document.getElementById(s);
 $('roundLimit').textContent=roundLimit;
 const samples={};
@@ -69,7 +72,20 @@ const trail=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
 trail.frustumCulled=false;trail.visible=false;scene.add(trail);
 const darts=[];
 let game,phase='menu',phaseStart=0,now=0,aimX=0,aimY=0,flight,impactDuration=0,audioContext;
-let pendingAward, movie, stopSound;
+let pendingAward, movie, stopSound, celebration;
+let replayAfter=0;
+
+function clearCelebration(){
+  celebration?.dispose();
+  celebration=null;
+  controls.enabled=true;
+  document.querySelector('header').hidden=false;
+}
+function acceptResult(){
+  if(performance.now()>=replayAfter)return true;
+  replayAfter=performance.now()+450;
+  return false;
+}
 let remote=null, connected=false, turn=0, latestAim=-1, phoneReady=false;
 const setupHints={
   permission:'スマホで「動きを使う」を押して、動きを許可してください。',
@@ -84,7 +100,8 @@ function marks(hit){
 function scoreboard(){
   const current=game.rounds.at(-1),n=game.rounds.length;
   $('round').textContent=n+' / '+roundLimit+' ROUND';
-  $('score').textContent=game.score;
+  $('score').parentElement.hidden=game.score===0;
+  $('score').textContent=game.score||'';
   $('bandScore').textContent=game.bust?0:current.reduce((sum,h)=>sum+h.points,0);
   const from=Math.max(0,n-8);
   $('roundRows').replaceChildren(...Array.from({length:8},(_,j)=>{
@@ -118,6 +135,7 @@ function unlockAudio(){
   try{audioContext??=new AudioContext();audioContext.resume().catch(()=>{});prepareBulls(audioContext)}catch{}
 }
 function start(){
+  clearCelebration();
   game=newGame();
   if($('extreme').checked){
     extremeScene??=createExtreme(scene,board,view,$('challenge'));
@@ -127,9 +145,11 @@ function start(){
   $('inputMenu').hidden=$('pair').hidden=$('result').hidden=true;
   $('hud').hidden=false;
   unlockAudio();
+  finishModule.then(()=>finale?.prepareFinish(audioContext)).catch(()=>{});
   scoreboard();setPhase(connected?'pointer':'y');
 }
 function showInputs(notice){
+  clearCelebration();
   extreme?.reset();
   extreme=null;
   $('pair').hidden=$('result').hidden=$('hud').hidden=true;
@@ -142,6 +162,10 @@ function sendState(){
   if(!connected)return;
   const state={type:'state',turn,phase};
   if(phase!=='setup')Object.assign(state,{score:game.score,round:game.rounds.length});
+  if(game?.score===0&&phase!=='setup'){
+    state.throws=game.rounds.flat().length;
+    state.finale=!!celebration;
+  }
   remote.send(state);
 }
 function leavePhone(reason){
@@ -162,8 +186,8 @@ function phoneMessage(message){
   }
   if(message.type==='start'&&phase==='setup'&&phoneReady)start();
   if(message.type==='skip'&&phase==='award')finishMovie();
-  if(message.type==='replay'&&phase==='result')start();
-  if(message.type==='chooseInput'&&(phase==='result'||phase==='setup'))chooseInput();
+  if(message.type==='replay'&&phase==='result'&&acceptResult())start();
+  if(message.type==='chooseInput'&&((phase==='result'&&acceptResult())||phase==='setup'))chooseInput();
   if(message.type==='throw'&&phase==='pointer'){
     const target=landing(message);
     if(!target)return;
@@ -281,9 +305,10 @@ function chooseInput(){
 }
 $('clickMode').onclick=start;
 $('phoneMode').onclick=pairPhone;
-$('cancelPhone').onclick=$('chooseInput').onclick=chooseInput;
+$('cancelPhone').onclick=chooseInput;
+$('chooseInput').onclick=()=>{if(acceptResult())chooseInput()};
 $('backToClick').onclick=()=>remote?.close();
-$('replay').onclick=start;
+$('replay').onclick=()=>{if(acceptResult())start()};
 addEventListener('pagehide',()=>{remote?.close();extreme?.reset()});
 function settle(){
   stage.stop();$('flash').style.opacity=0;camera.zoom=1;camera.updateProjectionMatrix();
@@ -300,24 +325,45 @@ function settle(){
     setPhase('award');
     return;
   }
+  afterAward();
+}
+function afterAward(){
+  if(game.score===0&&finale){
+    fadeBulls(audioContext);
+    celebration=finale.makeFinish(board,audioContext);
+    controls.enabled=false;
+    setPhase('award');
+    return;
+  }
   advance();
 }
-function finishMovie(){
+function finishMovie(skipped=true){
+  if(celebration){
+    celebration.result(skipped);
+    advance();
+    return;
+  }
   stopSound?.();
   stopSound=null;
   movie.dispose();
   movie=null;
   renderer.shadowMap.enabled=false;
   controls.enabled=true;
-  advance();
+  afterAward();
 }
 function advance(){
   const ended=game.finished||game.bust||game.rounds.at(-1).length===3;
   if(ended)darts.splice(0).forEach(removeDart);
   if(game.finished){
     $('resultTitle').textContent=game.score===0?'501 クリア':'時間切れ';
-    $('resultScore').textContent=(game.score===0?'':'残り ')+game.score+' 点';
-    $('resultText').textContent=game.rounds.length+' ラウンド・'+game.rounds.flat().length+' 投';
+    const won=game.score===0,count=game.rounds.flat().length;
+    $('resultScore').textContent=won?count+'投で上がり！':'残り '+game.score+' 点';
+    $('resultText').textContent=game.rounds.length+' ラウンド'+(won?'':'・'+count+' 投');
+    $('result').classList.toggle('won',won);
+    if(won){
+      $('hud').hidden=document.querySelector('header').hidden=true;
+      replayAfter=performance.now()+650;
+    }
     $('result').hidden=false;setPhase('result');return;
   }
   if(ended){nextRound(game);scoreboard()}
@@ -357,7 +403,7 @@ function land(){
     impactDuration=stage.start(hit,dart.position,camera.aspect,clip?.peakAt);
   }
   pendingAward=roundAward(game.rounds.at(-1),game.bust);
-  if(pendingAward)impactDuration=Math.min(impactDuration,.82);
+  if(pendingAward||game.score===0)impactDuration=Math.min(impactDuration,.82);
   document.body.dataset.hit=hit.tier;setPhase('impact');showImpact(0);
 }
 function showImpact(t){
@@ -383,9 +429,10 @@ function frame(ms){
   }else if(phase==='impact'){
     if(elapsed>=impactDuration)settle();
     else showImpact(elapsed);
-  }else if(phase==='award'&&elapsed>=awardSeconds)finishMovie();
+  }else if(phase==='award'&&elapsed>=(celebration?.seconds??awardSeconds))finishMovie(false);
   if(phase==='impact')shotView.recover(now-phaseStart);
-  if(phase==='award')movie.render(renderer,camera.aspect,now-phaseStart);
+  if(celebration)celebration.render(renderer,camera.aspect,now-phaseStart);
+  else if(phase==='award')movie.render(renderer,camera.aspect,now-phaseStart);
   else if(phase==='impact'&&stage.bloom>0){bloom.strength=stage.bloom;composer.render()}
   else renderer.render(scene,view);
   requestAnimationFrame(frame);
