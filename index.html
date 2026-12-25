@@ -13,13 +13,17 @@
   <section class="score"><small>残り点</small><strong id="score">501</strong></section>
   <aside class="log"><h2>ゼロワン 501</h2><b id="round"></b><ol id="roundRows"></ol></aside>
   <aside class="throws"><h2>このラウンド</h2><ol id="throws"></ol><output id="status"></output></aside>
-  <footer><b>PLAYER 1</b><span class="subtotal">小計 <strong id="bandScore">0</strong></span><span id="hint"></span></footer>
+  <footer><b>PLAYER 1</b><span class="subtotal">小計 <strong id="bandScore">0</strong></span><span id="challenge" hidden></span><span id="hint"></span></footer>
 </main>
 <div id="marker" hidden aria-hidden="true"></div>
 <div id="flash"></div>
 <section id="inputMenu" class="panel">
   <h2>ゼロワン 501</h2>
   <p>1ラウンド3投。<span id="roundLimit"></span>ラウンド以内に残りをぴったり0点にしよう。</p>
+  <div class="difficulty" role="radiogroup" aria-label="難易度">
+    <label><input type="radio" name="difficulty" autocomplete="off" checked><span>ふつう</span></label>
+    <label><input type="radio" name="difficulty" id="extreme" autocomplete="off"><span>エクストリーム</span></label>
+  </div>
   <p id="connectionNotice" role="status" hidden></p>
   <button id="clickMode">クリックで投げる<small>クリック / Space で上下と左右を決める</small></button>
   <button id="phoneMode">スマホで投げる<small>QR コードで接続し、手首を軽く振る</small></button>

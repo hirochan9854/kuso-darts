@@ -12,6 +12,8 @@ import {makeAward,awardSeconds} from './awards.js';
 import {hitAt,newGame,recordHit,nextRound,roundAward,roundLimit} from './rules.js';
 import {clamp,landing,tuning} from './motion.js';
 import {drawCode,openLink} from './link.js';
+import {createExtreme} from './extreme.js';
+import {createFlightCamera,handPosition} from './flight-camera.js';
 
 const $=s=>document.getElementById(s);
 $('roundLimit').textContent=roundLimit;
@@ -23,6 +25,8 @@ for (const [label,name] of [['S-BULL','sbull-zap'],['D-BULL','dbull-zap']]) {
 const scene=new T.Scene();
 scene.background=new T.Color(0x060a10);
 const camera=new T.PerspectiveCamera(42,1,.1,80);
+const shotView=createFlightCamera(camera);
+const view=shotView.camera;
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -36,15 +40,17 @@ function resize(){
   const {top,width,height}=$('playArea').getBoundingClientRect();
   const distance=10.15*innerHeight/Math.min(width,height);
   camera.aspect=innerWidth/innerHeight;
-  camera.position.set(distance*.12,distance*.085,distance);
+  if(camera.position.lengthSq()===0)camera.position.set(.12,.085,1);
+  camera.position.setLength(distance*Math.hypot(.12,.085,1));
   camera.setViewOffset(innerWidth,innerHeight,0,(innerHeight-height)/2-top,innerWidth,innerHeight);
   controls.target.set(0,0,0);
   controls.update();camera.updateProjectionMatrix();
+  shotView.idle();
   renderer.setSize(innerWidth,innerHeight);
   composer.setSize(innerWidth,innerHeight);
 }
 const composer=new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene,camera));
+composer.addPass(new RenderPass(scene,view));
 const bloom=new UnrealBloomPass(new T.Vector2(1,1),1.1,.38,1.05);
 composer.addPass(bloom);composer.addPass(new OutputPass());
 resize();
@@ -53,7 +59,8 @@ for(const [color,x,y,power] of [[0xffe6c9,-3,5,85],[0x72c9ff,4,2,72]]){
   const light=new T.PointLight(color,power);light.position.set(x,y,6);scene.add(light);
 }
 const {board,lights}=createBoard();scene.add(board);
-const stage=createStage(scene,lights);
+const stage=createStage(board,lights);
+let extreme, extremeScene;
 const guide=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,-3.48,.021),new T.Vector3(0,3.48,.021)]),
   new T.LineBasicMaterial({color:0xffdc6a,transparent:true,opacity:.55,depthWrite:false}));
 guide.visible=false;scene.add(guide);
@@ -92,14 +99,17 @@ function scoreboard(){
   }));
   $('status').textContent=game.bust?'バースト　'+game.roundStart+' 点に戻りました':'';
 }
-function setPhase(next){
+function setPhase(next,retry=false){
   phase=next;phaseStart=now;document.body.dataset.phase=next;
   const aiming=next==='y'||next==='x';
   guide.visible=aiming;
   trail.visible=next==='flight';
   $('marker').hidden=!aiming&&next!=='pointer'&&!(next==='flight'&&flight.phone);
   $('hint').textContent=({y:'① 上下の位置を止める　クリック / Space',x:'② 左右の位置を止めて投げる　クリック / Space',pointer:'スマホを向けて、ボタンを押しながら手首を軽く振る',flight:'投擲中',impact:'着弾'})[next]||'';
-  if(next==='y'||next==='pointer'){aimX=0;aimY=0;latestAim=-1}
+  if(next==='y'||next==='pointer'){
+    aimX=0;aimY=0;latestAim=-1;
+    extreme?.begin(game,now,audioContext,retry);
+  }
   $('backToClick').hidden=!connected||!['pointer','flight','impact'].includes(next);
   turn++;
   sendState();
@@ -109,12 +119,19 @@ function unlockAudio(){
 }
 function start(){
   game=newGame();
+  if($('extreme').checked){
+    extremeScene??=createExtreme(scene,board,view,$('challenge'));
+    extreme=extremeScene;
+    extreme.newGame();
+  }
   $('inputMenu').hidden=$('pair').hidden=$('result').hidden=true;
   $('hud').hidden=false;
   unlockAudio();
   scoreboard();setPhase(connected?'pointer':'y');
 }
 function showInputs(notice){
+  extreme?.reset();
+  extreme=null;
   $('pair').hidden=$('result').hidden=$('hud').hidden=true;
   $('connectionNotice').hidden=!notice;
   $('connectionNotice').textContent=notice||'';
@@ -129,10 +146,11 @@ function sendState(){
 }
 function leavePhone(reason){
   connected=phoneReady=false;remote=null;
+  extreme?.silence();
   $('pairQr').hidden=$('backToClick').hidden=true;
   $('pairQr').width=0;
   if(phase==='setup')showInputs(reason);
-  else if(phase==='pointer')setPhase('y');
+  else if(phase==='pointer')setPhase('y',true);
 }
 function phoneMessage(message){
   if(!connected)return;
@@ -182,33 +200,23 @@ function pairPhone(){
   });
   remote=link;
 }
-function clearDarts(){
-  for(const d of darts.splice(0)){
-    board.remove(d);
-    const materials=new Set();d.traverse(m=>{m.geometry?.dispose();if(m.material)materials.add(m.material)});
-    for(const m of materials)m.dispose();
-  }
-}
-function handPosition(){
-  const {top,height}=$('playArea').getBoundingClientRect();
-  const {near,far}=camera;
-  // 視点を回しても、画面右下の手元から離れるように逆投影する。
-  camera.updateMatrixWorld();
-  const z=(far+near-2*near*far/tuning.handDepth)/(far-near);
-  const y=1-2*(top+height*tuning.handY)/innerHeight;
-  return new T.Vector3(2*tuning.handX-1,y,z).unproject(camera);
+function removeDart(d){
+  d.removeFromParent();
+  const materials=new Set();d.traverse(m=>{m.geometry?.dispose();if(m.material)materials.add(m.material)});
+  for(const m of materials)m.dispose();
 }
 const dartAxis=new T.Vector3(0,0,1),tangent=new T.Vector3(),dot=new T.Object3D();
 function flightPosition(out,p){
-  const {start,point,drop}=flight;
+  const {start,point,drop,wind}=flight;
   out.lerpVectors(start,point,p);
+  out.x+=wind*p*p;
   // 両端を通り、時間に対する二階微分が常に -gravity になる。
   out.y+=drop*p*(1-p);
 }
 function moveDart(p){
-  const {dart,start,point,drop,correction}=flight;
+  const {dart,start,point,drop,wind,correction}=flight;
   flightPosition(dart.position,p);
-  tangent.set(start.x-point.x,start.y-point.y+drop*(2*p-1),start.z).normalize();
+  tangent.set(start.x-point.x-2*wind*p,start.y-point.y+drop*(2*p-1),start.z).normalize();
   // 斜め視点では接線と盤の法線が大きく離れるので、着弾直前から滑らかに軸を起こす。
   const t=Math.max(0,(p-tuning.settleFrom)/(1-tuning.settleFrom));
   tangent.addScaledVector(correction,t*t*(3-2*t)).normalize();
@@ -217,9 +225,9 @@ function moveDart(p){
   trail.count=Math.floor(tuning.trailDots*p);
 }
 function preparePath(){
-  const {point,drop}=flight;
-  const start=handPosition();
-  const dx=start.x-point.x,dy=start.y-point.y+drop;
+  const {point,drop,wind}=flight;
+  const start=handPosition(camera,$('playArea'),point,drop);
+  const dx=start.x-point.x-2*wind,dy=start.y-point.y+drop;
   const azimuth=Math.atan2(dy,dx);
   const tilt=Math.max(T.MathUtils.degToRad(tuning.minTilt),
     Math.min(T.MathUtils.degToRad(tuning.maxTilt),Math.atan2(Math.hypot(dx,dy),start.z)));
@@ -233,21 +241,24 @@ function preparePath(){
     dot.updateMatrix();trail.setMatrixAt(i,dot.matrix);
   }
   trail.instanceMatrix.needsUpdate=true;
+  flight.contact=extreme?.intercept(flight,flightPosition)??1;
 }
-addEventListener('resize',()=>{
-  resize();
-  // 画面回転の前後で、手元だけを新しい視点に合わせ、着弾点と時計は保つ。
-  if(phase==='flight')preparePath();
-});
+addEventListener('resize',resize);
 function startFlight(target){
   const phone=!!target;
   const {x,y,seconds,drop}=target??landing({x:aimX,y:aimY,ratio:1,twist:0});
   const jitter=()=>phone?0:(Math.random()-.5)*.065;
   const point=new T.Vector3(x+jitter(),y+jitter(),0);
+  const offset=extreme?.release(now,seconds);
+  if(offset){
+    aimX+=offset.x;aimY+=offset.y;
+    point.x+=offset.x;point.y+=offset.y;
+  }
   const dart=makeDart();
-  flight={point,dart,seconds,drop,phone,hit:hitAt(point.x,point.y)};
+  flight={point,dart,seconds,drop,phone,wind:offset?.wind??0};
   preparePath();
-  board.add(dart);darts.push(dart);
+  scene.add(dart);
+  controls.enabled=false;
   setPhase('flight');moveDart(0);
   if(phone)updateAim(0);
 }
@@ -273,9 +284,12 @@ $('phoneMode').onclick=pairPhone;
 $('cancelPhone').onclick=$('chooseInput').onclick=chooseInput;
 $('backToClick').onclick=()=>remote?.close();
 $('replay').onclick=start;
-addEventListener('pagehide',()=>remote?.close());
+addEventListener('pagehide',()=>{remote?.close();extreme?.reset()});
 function settle(){
   stage.stop();$('flash').style.opacity=0;camera.zoom=1;camera.updateProjectionMatrix();
+  controls.enabled=true;shotView.idle();
+  if(flight.contact<1)removeDart(flight.dart);
+  extreme?.reset();
   if(pendingAward){
     fadeBulls(audioContext);
     movie=makeAward(pendingAward);
@@ -299,7 +313,7 @@ function finishMovie(){
 }
 function advance(){
   const ended=game.finished||game.bust||game.rounds.at(-1).length===3;
-  if(ended)clearDarts();
+  if(ended)darts.splice(0).forEach(removeDart);
   if(game.finished){
     $('resultTitle').textContent=game.score===0?'501 クリア':'時間切れ';
     $('resultScore').textContent=(game.score===0?'':'残り ')+game.score+' 点';
@@ -311,15 +325,42 @@ function advance(){
 }
 const screenPoint=new T.Vector3();
 function updateAim(t){
-  const offset=3.47*Math.sin(t*1.55);
+  const offset=3.47*Math.sin(t*1.55*(extreme?.cursorSpeed??1));
   if(phase==='y')aimY=offset;else if(phase==='x')aimX=offset;
-  guide.rotation.z=phase==='y'?0:Math.PI/2;guide.position.y=phase==='x'?aimY:0;
-  screenPoint.set(aimX,aimY,.02).project(camera);
+  const focus=phase!=='flight'&&extreme ? extreme.draw(now,aimX,aimY) : null;
+  const x=focus?.x??aimX,y=focus?.y??aimY;
+  guide.rotation.z=phase==='y'?0:Math.PI/2;
+  guide.position.set(phase==='y'?x:0,phase==='x'?y:0,0);
+  screenPoint.set(x,y,.02).project(view);
   const marker=$('marker');
   marker.style.left=(screenPoint.x+1)*innerWidth/2+'px';
   marker.style.top=(1-screenPoint.y)*innerHeight/2+'px';
 }
+function land(){
+  const {dart,contact}=flight;
+  const blocked=contact<1;
+  const rebound=extreme?.strike(blocked,dart);
+  // 飛行中はワールド座標、着弾後は動く盤の座標。矢先を動かさず親だけを切り替える。
+  if(!blocked){
+    board.attach(dart);
+    darts.push(dart);
+  }
+  const hit=blocked?{tier:'out',points:0,label:'おぼん'}:hitAt(dart.position.x,dart.position.y);
+  flight.hit=hit;
+  recordHit(game,hit);scoreboard();
+  if(blocked)impactDuration=rebound;
+  else{
+    const clip=samples[hit.label];
+    playHit(audioContext,hit,audioContext?.currentTime,clip);
+    impactDuration=stage.start(hit,dart.position,camera.aspect,clip?.peakAt);
+  }
+  pendingAward=roundAward(game.rounds.at(-1),game.bust);
+  if(pendingAward)impactDuration=Math.min(impactDuration,.82);
+  document.body.dataset.hit=hit.tier;setPhase('impact');showImpact(0);
+}
 function showImpact(t){
+  extreme?.recover(t,flight.dart);
+  if(flight.contact<1)return;
   stage.draw(t);
   if(t===0&&flight.hit.tier!=='bull')return;
   camera.zoom=stage.zoom;camera.updateProjectionMatrix();
@@ -328,26 +369,23 @@ function showImpact(t){
 function frame(ms){
   now=ms/1000;const elapsed=Math.max(0,now-phaseStart);
   controls.update();
+  if(phase!=='flight'&&phase!=='impact')shotView.idle();
   if(phase==='x'||phase==='y'||phase==='pointer')updateAim(elapsed);
   if(phase==='flight'){
-    const p=Math.min(1,elapsed/flight.seconds);
-    if(flight.phone)updateAim(elapsed);
+    const p=Math.min(flight.contact,elapsed/flight.seconds);
     moveDart(p);
-    if(p===1){
-      const clip=samples[flight.hit.label];
-      recordHit(game,flight.hit);scoreboard();playHit(audioContext,flight.hit,audioContext?.currentTime,clip);
-      impactDuration=stage.start(flight.hit,flight.point,camera.aspect,clip?.peakAt);
-      pendingAward=roundAward(game.rounds.at(-1),game.bust);
-      if(pendingAward)impactDuration=Math.min(impactDuration,.82);
-      document.body.dataset.hit=flight.hit.tier;setPhase('impact');showImpact(0);
-    }
+    shotView.draw(flight,p);
+    extreme?.draw(phaseStart+p*flight.seconds,aimX,aimY);
+    if(flight.phone)updateAim(elapsed);
+    if(p===flight.contact)land();
   }else if(phase==='impact'){
     if(elapsed>=impactDuration)settle();
     else showImpact(elapsed);
   }else if(phase==='award'&&elapsed>=awardSeconds)finishMovie();
+  if(phase==='impact')shotView.recover(now-phaseStart);
   if(phase==='award')movie.render(renderer,camera.aspect,now-phaseStart);
   else if(phase==='impact'&&stage.bloom>0){bloom.strength=stage.bloom;composer.render()}
-  else renderer.render(scene,camera);
+  else renderer.render(scene,view);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

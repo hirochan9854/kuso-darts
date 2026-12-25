@@ -6,9 +6,10 @@ export const tuning = {
   practiceThreshold:72, minimumThreshold:36, thresholdRatio:.32,
   minReference:90, maxReference:850, peakRelease:.73, maxSwingMs:850,
   speedTolerance:.16, twistScale:1.05, maxSide:.85,
-  normalSeconds:.39, minSeconds:.20, maxSeconds:.90, gravity:4.5,
+  normalSeconds:.60, minSeconds:.18, maxSeconds:18/13, fastestRatio:1.95, gravity:1.90125,
   handX:.65, handY:.8, handDepth:5.6, minTilt:5, maxTilt:15,
-  settleFrom:.68, turns:.55, trailDots:36, trailRadius:.028
+  settleFrom:.68, turns:.55, trailDots:36, trailRadius:.028,
+  cameraAngle:29, cameraPivot:.39, cameraIn:.64, cameraReturn:.40, cameraSafe:.94
 };
 const radians = Math.PI / 180;
 export const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
@@ -40,13 +41,16 @@ export function direction([x,y,z,w], current) {
 export function landing({x,y,ratio,twist}) {
   if (![x,y,ratio,twist].every(Number.isFinite)) return null;
   const aimX = clamp(x,tuning.limit), aimY = clamp(y,tuning.limit);
-  const {normalSeconds,minSeconds,maxSeconds,speedTolerance,gravity} = tuning;
-  const speed = Math.max(normalSeconds/maxSeconds,Math.min(normalSeconds/minSeconds,ratio));
-  const seconds = normalSeconds/speed;
+  const {normalSeconds,minSeconds,maxSeconds,fastestRatio,speedTolerance,gravity} = tuning;
+  const speed = Math.max(normalSeconds/maxSeconds,Math.min(fastestRatio,ratio));
+  const travel = normalSeconds/speed;
+  // 強投の見せ方だけを速めても、素振りに対する速度と着弾点の対応は保つ。
+  const fast = Math.max(0,(speed-1-speedTolerance)/(fastestRatio-1-speedTolerance));
+  const seconds = travel-(normalSeconds/fastestRatio-minSeconds)*fast*fast;
   // 許容範囲のいちばん近い速度で補える落下量だけを差し引く。
-  const compensated = Math.max(normalSeconds/(1+speedTolerance),Math.min(normalSeconds/(1-speedTolerance),seconds));
+  const compensated = Math.max(normalSeconds/(1+speedTolerance),Math.min(normalSeconds/(1-speedTolerance),travel));
   const drop = gravity*seconds*seconds/2;
-  const height = gravity*compensated*compensated/2 - drop;
+  const height = gravity*(compensated*compensated-travel*travel)/2;
   const side = clamp(twist*tuning.twistScale,tuning.maxSide);
   return {aimX,aimY,x:clamp(aimX+side,tuning.limit),y:clamp(aimY+height,tuning.limit),seconds,drop};
 }
