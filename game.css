@@ -8,6 +8,9 @@ header h1{font-size:clamp(16px,2.3vw,34px);letter-spacing:.025em;margin:0}
 header span{font-size:clamp(10px,1vw,14px);color:#a6bdd2}
 main{inset:0;pointer-events:none}
 body[data-phase="award"] :is(header,main){display:none}
+body[data-bust] #hud,body[data-bust] #hud .throws{display:contents}
+body[data-bust] #hud :is(.score,.log,footer,.throws h2,#throws){display:none}
+body[data-bust] #status{position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);white-space:nowrap;color:#d5d6d9;text-shadow:0 1px 4px #000}
 body[data-phase="impact"][data-hit="bull"] :is(header,.score,.log h2,.log b,.throws h2){text-shadow:0 2px 5px #030811,0 0 14px #030811}
 .score{position:absolute;top:3vh;left:50%;transform:translateX(-50%);text-align:center}
 .score small,.log b,footer b{letter-spacing:.13em;color:#76d8e6;font-size:12px}

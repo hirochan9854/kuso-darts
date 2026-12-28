@@ -18,6 +18,8 @@ import {createFlightCamera,handPosition} from './flight-camera.js';
 // 配信の切り替え中に新しい映像だけ取得できなくても、結果画面まで進める。
 let finale;
 const finishModule=import('./finish.js').then(module=>{finale=module}).catch(()=>{});
+let bust;
+const bustModule=import('./bust.js').then(module=>{bust=module}).catch(()=>{});
 const $=s=>document.getElementById(s);
 $('roundLimit').textContent=roundLimit;
 const samples={};
@@ -74,6 +76,7 @@ const darts=[];
 let game,phase='menu',phaseStart=0,now=0,aimX=0,aimY=0,flight,impactDuration=0,audioContext;
 let pendingAward, movie, stopSound, celebration;
 let replayAfter=0;
+let aimAfter=0;
 
 function clearCelebration(){
   celebration?.dispose();
@@ -118,6 +121,7 @@ function scoreboard(){
 }
 function setPhase(next,retry=false){
   phase=next;phaseStart=now;document.body.dataset.phase=next;
+  document.body.toggleAttribute('data-bust',next==='award'&&game.bust);
   const aiming=next==='y'||next==='x';
   guide.visible=aiming;
   trail.visible=next==='flight';
@@ -146,6 +150,7 @@ function start(){
   $('hud').hidden=false;
   unlockAudio();
   finishModule.then(()=>finale?.prepareFinish(audioContext)).catch(()=>{});
+  bustModule.then(()=>bust?.prepareBust(audioContext)).catch(()=>{});
   scoreboard();setPhase(connected?'pointer':'y');
 }
 function showInputs(notice){
@@ -161,6 +166,7 @@ function showInputs(notice){
 function sendState(){
   if(!connected)return;
   const state={type:'state',turn,phase};
+  if(phase==='award'&&game.bust)state.bust=true;
   if(phase!=='setup')Object.assign(state,{score:game.score,round:game.rounds.length});
   if(game?.score===0&&phase!=='setup'){
     state.throws=game.rounds.flat().length;
@@ -288,6 +294,10 @@ function startFlight(target){
 }
 function action(){
   if(phase==='award'){finishMovie();return}
+  if(phase==='y'&&performance.now()<aimAfter){
+    aimAfter=performance.now()+350;
+    return;
+  }
   if(phase==='y'){setPhase('x');return}
   if(phase==='x')startFlight();
 }
@@ -315,6 +325,13 @@ function settle(){
   controls.enabled=true;shotView.idle();
   if(flight.contact<1)removeDart(flight.dart);
   extreme?.reset();
+  if(game.bust&&bust){
+    fadeBulls(audioContext);
+    movie=bust.makeBust(darts,audioContext);
+    controls.enabled=false;
+    setPhase('award');
+    return;
+  }
   if(pendingAward){
     fadeBulls(audioContext);
     movie=makeAward(pendingAward);
@@ -347,6 +364,10 @@ function finishMovie(skipped=true){
   stopSound=null;
   movie.dispose();
   movie=null;
+  if(game.bust&&skipped){
+    if(game.finished)replayAfter=performance.now()+650;
+    else aimAfter=performance.now()+350;
+  }
   renderer.shadowMap.enabled=false;
   controls.enabled=true;
   afterAward();
@@ -403,7 +424,7 @@ function land(){
     impactDuration=stage.start(hit,dart.position,camera.aspect,clip?.peakAt);
   }
   pendingAward=roundAward(game.rounds.at(-1),game.bust);
-  if(pendingAward||game.score===0)impactDuration=Math.min(impactDuration,.82);
+  if(pendingAward||game.score===0||(game.bust&&bust))impactDuration=Math.min(impactDuration,.82);
   document.body.dataset.hit=hit.tier;setPhase('impact');showImpact(0);
 }
 function showImpact(t){
@@ -429,7 +450,7 @@ function frame(ms){
   }else if(phase==='impact'){
     if(elapsed>=impactDuration)settle();
     else showImpact(elapsed);
-  }else if(phase==='award'&&elapsed>=(celebration?.seconds??awardSeconds))finishMovie(false);
+  }else if(phase==='award'&&elapsed>=(celebration?.seconds??movie.seconds??awardSeconds))finishMovie(false);
   if(phase==='impact')shotView.recover(now-phaseStart);
   if(celebration)celebration.render(renderer,camera.aspect,now-phaseStart);
   else if(phase==='award')movie.render(renderer,camera.aspect,now-phaseStart);

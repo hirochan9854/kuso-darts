@@ -38,7 +38,8 @@ function render() {
     $('center').hidden=true;
     $('next').hidden=false;
     $('next').textContent=movie?'スキップ':'もう一度遊ぶ';
-    promptUser(movie?(state.finale?'501 クリア':'アワード'):state.score===0?'501 クリア':'時間切れ',
+    const movieTitle=state.bust?'バースト':state.finale?'501 クリア':'アワード';
+    promptUser(movie?movieTitle:state.score===0?'501 クリア':'時間切れ',
       movie?'パソコンの画面をご覧ください。':state.score===0?(state.throws?state.throws+'投で上がり！':'上がりました！'):'残り '+state.score+' 点',round);
   } else if (!permitted) {
     $('allow').hidden=false;
